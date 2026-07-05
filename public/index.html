@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CanonClash</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{height:100%; background:#0a0a0d; color:#fff; font-family:'Inter',sans-serif; overflow:hidden;}
+  #feed{height:100vh; overflow-y:scroll; scroll-snap-type:y mandatory;}
+  .card{
+    height:100vh; scroll-snap-align:start; position:relative; display:flex; flex-direction:column;
+    justify-content:flex-end; padding:0 20px 90px; overflow:hidden;
+  }
+  .card .stage{position:absolute; inset:0; z-index:0;}
+  .glow{position:absolute; width:70vw; height:70vw; border-radius:50%; filter:blur(60px); opacity:.55;}
+  .glow.a{top:-15%; left:-20%;}
+  .glow.b{bottom:-20%; right:-15%;}
+  .vs{
+    position:absolute; top:44%; left:50%; transform:translate(-50%,-50%);
+    font-family:'Poppins',sans-serif; font-weight:700; font-size:15vw; color:rgba(255,255,255,.08);
+    letter-spacing:2px; z-index:1; user-select:none;
+  }
+  .content{position:relative; z-index:2;}
+  .brand{position:fixed; top:20px; left:20px; z-index:10; font-family:'Poppins',sans-serif; font-weight:700; font-size:18px;}
+  .matchup{font-family:'Poppins',sans-serif; font-weight:700; font-size:22px; line-height:1.35; margin-bottom:10px;}
+  .matchup .vs-inline{opacity:.55; font-weight:500; font-size:16px;}
+  .narrative{font-size:15px; line-height:1.6; opacity:.92; max-width:520px; margin-bottom:14px;}
+  .winner-badge{
+    display:inline-block; font-family:'Poppins',sans-serif; font-weight:600; font-size:12.5px;
+    background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.35); border-radius:999px;
+    padding:6px 14px; margin-bottom:18px; backdrop-filter:blur(6px);
+  }
+  .actions{display:flex; gap:14px; align-items:center;}
+  .like-btn{
+    display:flex; align-items:center; gap:8px; background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.3);
+    border-radius:999px; padding:10px 18px; color:#fff; font-family:'Poppins',sans-serif; font-weight:600; font-size:14px;
+    cursor:pointer; backdrop-filter:blur(6px); transition:background .2s;
+  }
+  .like-btn:active{background:rgba(255,80,140,.5);}
+  .hint{position:fixed; bottom:16px; left:20px; z-index:10; font-size:12px; opacity:.55;}
+
+  #new-battle-btn{
+    position:fixed; bottom:22px; right:20px; z-index:20; border:none; border-radius:999px; padding:14px 22px;
+    background:#fff; color:#111; font-family:'Poppins',sans-serif; font-weight:600; font-size:14px; cursor:pointer;
+    box-shadow:0 8px 24px rgba(0,0,0,.45);
+  }
+  #new-battle-modal{
+    position:fixed; inset:0; z-index:30; background:rgba(0,0,0,.7); display:none; align-items:center; justify-content:center; padding:20px;
+  }
+  #new-battle-modal.open{display:flex;}
+  .modal-box{background:#161619; border:1px solid rgba(255,255,255,.15); border-radius:22px; padding:26px; width:min(380px,100%);}
+  .modal-box h3{font-family:'Poppins',sans-serif; margin-bottom:16px;}
+  .modal-box input{
+    width:100%; padding:13px 16px; margin-bottom:12px; border-radius:999px; border:1px solid rgba(255,255,255,.25);
+    background:#0f0f12; color:#fff; font-size:14px; outline:none;
+  }
+  .modal-actions{display:flex; gap:10px; margin-top:8px;}
+  .modal-actions button{
+    flex:1; border:none; border-radius:999px; padding:12px; font-family:'Poppins',sans-serif; font-weight:600;
+    font-size:14px; cursor:pointer;
+  }
+  #cancel-btn{background:transparent; color:#aaa; border:1px solid rgba(255,255,255,.2);}
+  #generate-btn{background:#fff; color:#111;}
+  #generate-btn:disabled{opacity:.5;}
+  #status-msg{font-size:12.5px; opacity:.7; margin-top:10px; min-height:16px;}
+</style>
+</head>
+<body>
+
+<div class="brand">CanonClash</div>
+<div id="feed"></div>
+<div class="hint">Swipe up for the next battle</div>
+
+<button id="new-battle-btn" onclick="openModal()">+ New Battle</button>
+<div id="new-battle-modal">
+  <div class="modal-box">
+    <h3>Create a battle</h3>
+    <input id="fighterA" placeholder="Fighter A name" />
+    <input id="fighterB" placeholder="Fighter B name" />
+    <div class="modal-actions">
+      <button id="cancel-btn" onclick="closeModal()">Cancel</button>
+      <button id="generate-btn" onclick="generateBattle()">Generate</button>
+    </div>
+    <div id="status-msg"></div>
+  </div>
+</div>
+
+<script>
+  const feedEl = document.getElementById('feed');
+
+  function colorFromSeed(seed, offset){
+    const hue = (seed + offset) % 360;
+    return `hsl(${hue}, 70%, 55%)`;
+  }
+
+  function renderCard(battle){
+    const div = document.createElement('div');
+    div.className = 'card';
+    div.innerHTML = `
+      <div class="stage">
+        <div class="glow a" style="background:${colorFromSeed(battle.seed,0)}"></div>
+        <div class="glow b" style="background:${colorFromSeed(battle.seed,140)}"></div>
+        <div class="vs">VS</div>
+      </div>
+      <div class="content">
+        <div class="matchup">${escapeHtml(battle.fighterA)} <span class="vs-inline">vs</span> ${escapeHtml(battle.fighterB)}</div>
+        <div class="narrative">${escapeHtml(battle.narrative)}</div>
+        <div class="winner-badge">🏆 ${escapeHtml(battle.winner)}</div>
+        <div class="actions">
+          <button class="like-btn" onclick="likeBattle('${battle.id}', this)">
+            <span>❤️</span><span class="like-count">${battle.likes}</span>
+          </button>
+        </div>
+      </div>
+    `;
+    return div;
+  }
+
+  function escapeHtml(str){
+    return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  async function loadFeed(prependOnly){
+    try {
+      const res = await fetch('/api/battles');
+      const data = await res.json();
+      if(prependOnly && data.battles[0]){
+        feedEl.prepend(renderCard(data.battles[0]));
+        feedEl.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        feedEl.innerHTML = '';
+        data.battles.forEach(b => feedEl.appendChild(renderCard(b)));
+      }
+    } catch(e){
+      feedEl.innerHTML = '<div class="card"><div class="content"><div class="matchup">Could not load the feed</div><div class="narrative">Check your connection and reload.</div></div></div>';
+    }
+  }
+
+  async function likeBattle(id, btnEl){
+    try{
+      const res = await fetch('/api/vote', {
+        method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ id })
+      });
+      const data = await res.json();
+      if(data.likes !== undefined){
+        btnEl.querySelector('.like-count').textContent = data.likes;
+      }
+    }catch(e){ /* ignore, non-critical */ }
+  }
+
+  function openModal(){ document.getElementById('new-battle-modal').classList.add('open'); }
+  function closeModal(){
+    document.getElementById('new-battle-modal').classList.remove('open');
+    document.getElementById('status-msg').textContent = '';
+  }
+
+  async function generateBattle(){
+    const a = document.getElementById('fighterA').value.trim();
+    const b = document.getElementById('fighterB').value.trim();
+    const statusEl = document.getElementById('status-msg');
+    const btn = document.getElementById('generate-btn');
+    if(!a || !b){ statusEl.textContent = 'Enter both fighter names.'; return; }
+    btn.disabled = true;
+    statusEl.textContent = 'Generating battle...';
+    try{
+      const res = await fetch('/api/battles', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ fighterA: a, fighterB: b })
+      });
+      const data = await res.json();
+      if(data.error){ statusEl.textContent = data.error; btn.disabled = false; return; }
+      closeModal();
+      document.getElementById('fighterA').value = '';
+      document.getElementById('fighterB').value = '';
+      await loadFeed(true);
+    }catch(e){
+      statusEl.textContent = 'Something went wrong. Try again.';
+    }
+    btn.disabled = false;
+  }
+
+  loadFeed(false);
+</script>
+</body>
+</html>
